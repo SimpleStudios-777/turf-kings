@@ -1,0 +1,66 @@
+'use strict';
+/* ---------- boot, main loop, starting and finishing games ---------- */
+const FAI = { ...TEAMS[0], i: undefined, city: 'Free', name: 'Agents', ab: 'FA', c1: '#3a4358', c2: '#aeb9d0', hc: '#8c97b0', pt: '#d9dde6' };
+const stampAt = (i, m) => { const a = TEAMS[i].ab, v = Bank.get().v, e = v[a] = v[a] || { w: 0, l: 0 }, w = m.T[m.u].score > m.T[1 - m.u].score; e[w ? 'w' : 'l']++; Bank.save(); Bank.check(); };
+const Game = {
+  bgKey: '', qt: {}, look: null,
+  roster(i) { return this.qt[i] || (this.qt[i] = { i, ro: genRoster(TEAMS[i].str, TEAMS[i].ab) }); },
+  coach() { const c = L && L.co || store.get('me', null); return c ? { ...c, n: 'me', fit: L && L.story ? undefined : Closet.coach() } : null; },
+  demo(home, away) { const h = home || pick(TEAMS), a = away || pick(TEAMS.filter(t => t !== h)); World.stadium({ home: h, away: a, wx: pick(['day', 'dusk', 'night', 'night', 'rain', 'snow']), level: 7 }); G.m = null; G.demo = new Match({ info: [h, a], team: [this.roster(h.i), this.roster(a.i)], user: -1, wx: World.wx, demo: true, qlen: 60, onEnd() { } }); G.demo.start(); World.cam.snap = true; this.bgKey = 'demo'; },
+  back() { UI.leaveMatch(); G.m = null; this.look = null; this.bgKey = ''; },
+  home() { L = null; UI.leaveMatch(); G.m = null; this.look = null; if (this.bgKey !== 'demo') this.demo(); Scr.title(); },
+  demoStop(t) { const k = 'hub' + t.c1 + t.name + L.fac.stad; G.m = null; this.look = null; if (this.bgKey === k) return; this.bgKey = k; G.demo = null; World.hideMarks(); World.los.visible = World.fst.visible = false; this.idle = true; },
+  begin(m, st) {
+    const oe = m.o.onEnd; if (!m.o.league && !m.kind) m.o.onEnd = x => { if (!x.quit) return oe(x); this.back(); this.home(); }; // walking out pays nothing
+    G.demo = null; this.look = null; this.bgKey = ''; this.idle = false; Snd.musOn = false; Snd.weather((st && (st.home && st.home.shape === 'dome')) ? '' : m.o.wx === 'rain' ? 'rain' : m.o.wx === 'snow' ? 'wind' : ''); Snd.amb = 1; Snd.excite = .4; World.hideMarks(); World.trM.uniforms.o.value = 0; World.tgts.forEach(t => t.visible = false); World.stadium({ venue: m.o.venue, coach: this.coach(), coachSide: m.u, ...st }); G.m = m; UI.enterMatch(m); World.cam.snap = true; m.start(); UI.hud(m); },
+  // after any game outside the franchise: coins, stats and what to do next
+  fin(m, o) { const A = m.T[1], H = m.T[0], w = m.T[m.u].score > m.T[1 - m.u].score, r = o.coins || gameCoins(m, o); this.back(); this.home(); if (o.page) o.page(); UI.modal(`<div class="nx"><div><img src="${helmURL(A.info)}" alt=""><h2>${A.score}</h2></div><span class="vs">-</span><div><img src="${helmURL(H.info)}" alt=""><h2>${H.score}</h2></div></div>${coinBox(r)}<div class="mt">${UI.statTable(m)}</div><div class="row mt"><button class="b p" id="ra">${o.again || 'Rematch'}</button><button class="b" id="rb">${o.done || 'Main menu'}</button>${hlBtn(m)}</div>`, { t: o.t || (w ? 'Victory' : A.score === H.score ? 'Tie game' : 'Defeat'), I: m.T[m.u].info, w: 700 }); hlOn(m); $('#rb').onclick = () => UI.closeModal(); $('#ra').onclick = () => { UI.closeModal(true); o.go(); }; },
+  leagueGame(g, wx) {
+    const H = TI(g.h), A = TI(g.a), u = g.h === L.user ? 0 : 1, rv = isRival(g.h, g.a), W = H.shape === 'dome' ? 'dome' : wx, d = L.phase === 'post'; L.pend.wx = wx; Save.write();
+    const m = new Match({ info: [H, A], team: [bossTeam(g.h), bossTeam(g.a)], user: u, wx: W, league: true, bowl: g.bowl, rival: rv, post: d, diff: L.diff ?? OPT.diff, title: g.bowl ? BOWL : g.rd ? g.rd + ' round' : rv ? 'Rivalry week' : 'Week ' + (L.wk + 1), onEnd: m => { m.box = unboss(m.box); m.o.team = [team(g.h), team(g.a)]; this.back(); this.idle = true; Scr.after({ h: g.h, a: g.a, hs: m.T[0].score, as: m.T[1].score, box: m.box, played: 1, hurt: m.hurt }, m); } });
+    this.tips(() => this.begin(m, { home: H, away: A, wx: W, level: g.h === L.user ? L.fac.stad + 1 : TEAMS[g.h].str * 2, bowl: g.bowl ? { c1: A.c1, c2: A.c2, name: A.name } : null, fans: g.h === L.user ? .45 + L.fans / 200 : .85 }));
+  },
+  quick(s) { const H = TEAMS[s.h], A = TEAMS[s.a], u = s.me === 'h' ? 0 : 1, V = s.vn && venueOf(s.vn) || null, wx = !V && H.shape === 'dome' ? 'dome' : s.wx, m = new Match({ info: [H, A], team: [this.roster(H.i), this.roster(A.i)], user: u, wx, venue: V, title: 'Exhibition', onEnd: m => { if (!V) stampAt(s.h, m); this.fin(m, { go: () => this.quick(s) }); } }); this.tips(() => this.begin(m, { home: H, away: A, wx, level: H.str * 2 })); },
+  tourGame(i) {
+    const s = TOUR[i], d = Dream.get(), me = Dream.info(), V = s.v ? venueOf(s.v) : null, H = s.t, wx = V ? pick(V.wx) : H.shape === 'dome' ? 'dome' : pick(['day', 'dusk', 'night']), m = new Match({ info: [H, me], team: [s.sp ? s.mk() : this.roster(H.i), Dream.team()], user: 1, wx, venue: V, title: `Dream Team tour, stop ${i + 1}`, onEnd: m => { const w = m.T[1].score > m.T[0].score, r = gameCoins(m), first = i === d.rung; d[w ? 'w' : 'l']++; if (!s.sp) stampAt(H.i, m); if (w) { const c = first ? s.c : Math.round(s.c / 4); Bank.add(c); r.n += c; r.lines.push([`Tour stop ${i + 1}`, c]); Bank.hit('dt'); if (first) d.rung++; if (d.rung >= TOUR.length) Bank.hit('dtf'); } Bank.save(); this.fin(m, { coins: r, page: () => Scr.dream(), go: () => this.tourGame(w && first && i < TOUR.length - 1 ? i + 1 : i), again: w && first && i < TOUR.length - 1 ? 'Next stop' : 'Play again', done: 'Dream Team' }); } }); this.tips(() => this.begin(m, { home: H, away: me, wx, level: 9 }));
+  },
+  moment(o) {
+    const H = abT(o.h), A = abT(o.a), wx = H.shape === 'dome' ? 'dome' : o.wx, m = new Match({ info: [H, A], team: [this.roster(H.i), this.roster(A.i)], user: o.me === 'h' ? 0 : 1, wx, qlen: 2, mo: o, title: o.n, post: o.q > 4, onEnd: m => { const w = m.T[m.u].score > m.T[1 - m.u].score, s = Bank.get().s, k = 'm' + o.id, r = { n: 0, lines: [] }; if (w) { r.n = s[k] ? Math.round(o.c / 5) : o.c; s[k] = 1; Bank.add(r.n); r.lines.push([o.n, r.n]); const n = MOMENTS.filter(x => s['m' + x.id]).length; if (n >= 4) Bank.hit('mo4'); if (n >= MOMENTS.length) Bank.hit('moA'); } else r.lines.push(['No luck this time', 0]); this.fin(m, { coins: r, t: w ? 'You did it' : 'So close', page: () => Scr.drills(), go: () => this.moment(o), again: w ? 'Play again' : 'Try again', done: 'Challenges' }); } }); this.tips(() => this.begin(m, { home: H, away: A, wx, level: 9 }));
+  },
+  drill(id) {
+    const d = DRILLS.find(x => x.id === id), H = TEAMS[25], A = TEAMS[22], t = { i: 25, ro: genRoster(5) }; t.ro.forEach(p => { if (['QB', 'K', 'RB'].includes(p.p)) for (const k in p.r) p.r[k] = Math.max(p.r[k], 84); });
+    const m = new d.c({ info: [{ ...H, shape: 'bowl', clim: 'warm' }, A], team: [t, this.roster(22)], user: 0, wx: pick(['day', 'night', 'dusk']), diff: 1, camMode: d.cam, onEnd: (m, sc, un) => { const b = store.get('drill.' + id, 0), nw = sc > b, s = Bank.get().s; if (nw) store.set('drill.' + id, sc); m.over = true; const lv = sc >= d.m[2] ? 3 : sc >= d.m[1] ? 2 : sc >= d.m[0] ? 1 : 0, md = ['Bronze needs ' + d.m[0], 'Bronze medal', 'Silver medal', 'Gold medal!'][lv]; let c = 10; for (let i = 1; i <= lv; i++) if (!s['d' + id + i]) { s['d' + id + i] = 1; c += [0, 60, 120, 250][i]; } Bank.add(c); if (lv === 3) Bank.hit('gold'); Snd.play(nw ? 'fanfare' : 'whistle'); UI.modal(`<h2>${sc} ${un}</h2><p class="mt">${md}. ${nw ? 'New personal best.' : `Your best is ${b}.`}</p>${coinBox({ n: c, lines: [[lv ? 'Medal and effort' : 'Effort', c]] })}<div class="row mt"><button class="b p" id="ra">Try again</button><button class="b" id="rb">Done</button></div>`, { t: d.n, x: false, w: 460 }); $('#ra').onclick = () => { UI.closeModal(true); this.drill(id); }; $('#rb').onclick = () => { UI.leaveMatch(); this.home(); Scr.drills(); }; } }); this.begin(m, { home: m.T[0].info, away: A, wx: m.wx, level: 8 });
+  },
+  visit(t, V) { // walk around any stadium without a game
+    G.demo = null; G.m = null; this.bgKey = ''; const o = this.look = { wx: V ? V.wx[0] : t.shape === 'dome' ? 'dusk' : 'dusk' }, wxs = V ? V.wx : t.shape === 'dome' ? ['day', 'dusk', 'night'] : ['day', 'dusk', 'night', 'rain', 'snow'], N = { day: 'Sunny', dusk: 'Sunset', night: 'Night', rain: 'Rain', snow: 'Snow' }, go = () => { World.hideMarks(); World.los.visible = World.fst.visible = false; World.players([]); World.stadium({ home: t, away: TEAMS[t.rival], wx: o.wx, tod: o.wx, level: 9, venue: V || null, coach: this.coach() }); World.setBoard((V ? V.n : t.name).toUpperCase(), V ? 'WELCOME' : t.loc.toUpperCase(), t.c1); World.cam.snap = true; draw(); }, draw = () => { Scr.set(`<div class="visit"><div class="vcard" style="--c:${t.c1};--k:${inkOn(t.c1)}">${V ? '' : `<img src="${helmURL(t)}" alt="">`}<div><h2>${V ? V.n : esc(t.sn)}</h2><p>${V ? V.d : `${t.loc}. ${t.seats},000 seats, home of the ${t.name}`}</p></div></div><div class="row"><button class="b p" id="vx">Back to the map</button>${wxs.map(w => `<button class="b s ${o.wx === w ? 'p' : ''}" data-w="${w}">${N[w]}</button>`).join('')}</div></div>`); $('#vx').onclick = () => { Snd.play('back'); this.home(); Scr.map(); }; Scr.on('[data-w]', d => { o.wx = d.w; Snd.play('move'); go(); }); }; go();
+  },
+  tips(f) { if (store.get('seenTips', 0)) return f(); store.set('seenTips', 1); UI.modal(`${HOW.split('<div class="mt"><div class="tw">')[0]}<div class="mt"><button class="b p" id="tg">Got it, let's play</button></div>`, { t: 'First time on the field?', x: false, w: 640 }); $('#tg').onclick = () => { UI.closeModal(true); f(); }; }
+};
+let last = 0, slowN = 0;
+function frame(t) {
+  requestAnimationFrame(frame); if (Pw.skip(t)) return; const dt = Math.min((t - last) / 1000 || .016, .1); last = Pw.last = t; step(dt);
+}
+function step(dt) {
+  Input.poll(); const m = G.m || G.demo; if (G.m && Input.hit.has('pause') && !UI.menuOpen()) UI.pause();
+  const cov = !G.m && Pw.covered(); if (cov) { } else if (m) { m.update(dt); World.update(m.paused ? 0 : dt, (m.paused ? 0 : dt) * (World.ts || 1)); World.render(); } else if (Game.look) { World.camera(dt, { mode: 'tour', x: 0, z: 0, dir: 1 }); World.update(dt, dt); World.render(); }
+  View.tick(dt); if (!G.m || G.m.ph !== 'live') Face.tick(); Snd.amb = G.m ? (m.paused ? .2 : 1) : Snd.amb; Snd.update(dt); Input.end();
+  Pw.watch(dt);
+}
+// optional private cloud copy of saves when the page runs somewhere that offers one
+async function cloud() {
+  try {
+    if (!window.claude || !claude.use) return; const [db, us] = await Promise.all([claude.use('db'), claude.use('user')]); if (!db || !us) return; const id = await us.id(); if (!id) return; const col = 'data/users/' + id, CH = 60000, q = {}, busy = {}; const run = async s => { if (busy[s]) return; busy[s] = 1; try { while (q[s]) { const m = q[s]; q[s] = null; const str = JSON.stringify(store.get('save' + s, null)), n = Math.ceil(str.length / CH), v = (m.at % 2) + ''; for (let i = 0; i < n; i++) await db.doc(`${col}/s${s}v${v}p${i}`).set({ d: str.slice(i * CH, (i + 1) * CH), at: m.at }); await db.doc(`${col}/meta${s}`).set({ m, n, v, at: m.at }); } } catch (e) { } busy[s] = 0; };
+    const pull = async s => { const d = await db.doc(`${col}/meta${s}`).get(); if (!d.exists) return 0; const c = d.data(), here = store.get('meta' + s, null); if (here && here.at >= c.at || L && L.slot === s) return 0; const ps = []; for (let i = 0; i < c.n; i++) { const p = await db.doc(`${col}/s${s}v${c.v}p${i}`).get(); if (!p.exists || p.data().at !== c.at) return 0; ps.push(p.data().d); } const o = JSON.parse(ps.join('')); if (s === 'bank' && Bank.d) { mergeCards(o, Bank.d); Bank.d = null; } if (!store.set('save' + s, o)) return 0; store.set('meta' + s, { ...c.m }); return 1; };
+    let got = await pull('bank').catch(() => 0); const tm = {}; Save.cloud = { push(s, m) { q[s] = m; clearTimeout(tm[s]); tm[s] = setTimeout(() => run(s), 4000); }, del(s) { clearTimeout(tm[s]); q[s] = null; db.doc(`${col}/meta${s}`).delete().catch(() => { }); } };
+    for (let s = 0; s < 3; s++) got += await pull(s).catch(() => 0); if (!Story.S) got += await pull('story').catch(() => 0); if (got && $('.title')) Scr.title();
+  } catch (e) { }
+}
+reelInit(Game);
+(async function boot() {
+  const fail = s => { $('#bootp').textContent = s; }; if (!window.THREE) return fail('The 3D library could not load. Check your connection and reload.');
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
+  try { await Promise.race([document.fonts.load('40px "Jersey 10"'), new Promise(r => setTimeout(r, 2500))]); } catch (e) { }
+  Pw.init(); try { World.init($('#cv')); } catch (e) { console.error(e); return fail('This browser could not start 3D graphics.'); }
+  Input.init($('#cv')); $('#pz').onclick = () => UI.pause(); $('#rollb').onpointerdown = e => { e.preventDefault(); e.stopPropagation(); Input.hit.add('roll'); }; $$('#tb button').forEach(b => { b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); Input.hit.add(b.dataset.a); }; }); document.addEventListener('click', e => { Snd.init(); }, true);
+  Bank.init(); Game.home(); setTimeout(() => { Snd.bakeFx(); Snd.load('title'); }, 600); requestAnimationFrame(frame); cloud(); document.fonts.ready.then(() => World.rig.redrawAtlas());
+})();

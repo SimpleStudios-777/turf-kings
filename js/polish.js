@@ -1,0 +1,18 @@
+'use strict';
+/* ---------- menu polish: one color and icon per mode, soft entrances, sticky tabs, confetti ---------- */
+const PGS = { 'Quick play': ['ball', '#1d6b3c'], Packs: ['star', '#5f2cc4'], Clothes: ['shirt', '#a3246a'], 'My cards': ['star', '#5f2cc4'], 'Card index': ['book', '#5f2cc4'], Milestones: ['trophy', '#8a5200'], 'Dream Team': ['crown', '#8a4a00'], Challenges: ['bolt', '#b3261e'], 'Stadium map': ['map', '#0f6455'], Settings: ['gear', '#3a4870'], Franchise: ['trophy', '#1f4fa8'], 'New franchise': ['trophy', '#1f4fa8'], 'Club and coach': ['shirt', '#1f4fa8'], '1v1 draft': ['helm', '#c8321f'], 'The matchup': ['helm', '#c8321f'] };
+const TABI = { home: 'home', draft: 'cap', roster: 'shirt', train: 'dumb', office: 'case', league: 'trophy', records: 'star' };
+PXI.home = '.....11.....|....1111....|...111111...|..11111111..|.1111111111.|111111111111|.1111111111.|.111....111.|.111.33.111.|.111.33.111.|.111.33.111.|............'; PXI.case = '............|....1111....|....1..1....|.1111111111.|.1111111111.|.1111221111.|.2222222222.|.1111221111.|.1111111111.|.1111111111.|............|............'; PXI.gear = '....1111....|.11.1111.11.|.1111111111.|..11111111..|1111....1111|111......111|111......111|1111....1111|..11111111..|.1111111111.|.11.1111.11.|....1111....';
+const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+{
+  const set = Scr.set; let was = '', tm = 0;
+  Scr.set = function (h) { // panels only slide in when the page really changes, not on every tap
+    const s = set.call(this, h), t = s.querySelector('.top h2,.title h1,.ddr'), on = s.querySelector('.tabs .on'), k = (t ? t.textContent.slice(0, 40) : '') + '|' + (on ? on.textContent : ''), hd = s.querySelector('.top'), tb = s.querySelector('.top .tabs');
+    if (k !== was) { was = k; s.classList.remove('ent'); if (!calm()) { void s.offsetWidth; s.classList.add('ent'); clearTimeout(tm); tm = setTimeout(() => s.classList.remove('ent'), 700); } }
+    if (tb) { tb.classList.add('hbt'); tb.querySelectorAll('[data-t]').forEach(b => { const i = TABI[b.dataset.t]; if (i) b.innerHTML = pxI(i, 'currentColor', 'currentColor', 'currentColor') + `<span>${b.textContent}</span>`; if (b.dataset.t === 'office') b.lastChild.dataset.s = 'Office'; }); hd.style.top = -(hd.offsetHeight - tb.offsetHeight - 6) + 'px'; } return s;
+  };
+  const page = Scr.page; Scr.page = function (t, body, back) { const r = page.call(this, t, body, back), p = PGS[t], g = $('#screen .page'); if (p && g) { g.style.setProperty('--t1', p[1]); const h = g.querySelector('.top h2'); h.insertAdjacentHTML('beforebegin', `<span class="pgi">${pxI(p[0], '#ffd23e', '#fff3c4', '#fff')}</span>`); } return r; };
+  UI.confetti = function (cs = ['#ffd23e', '#fff'], n = 46) { if (calm()) return; const o = $('.cnf'); if (o) o.remove(); const e = document.createElement('div'); e.className = 'cnf'; const c = [...cs, '#ffd23e', '#ffffff']; e.innerHTML = [...Array(n)].map((_, i) => `<i style="left:${rnd(0, 100).toFixed(1)}%;background:${c[i % c.length]};--x:${rnd(-90, 90).toFixed(0)}px;--r:${ri(2, 6) * 180}deg;animation-delay:${rnd(0, .9).toFixed(2)}s;animation-duration:${rnd(1.7, 3.1).toFixed(2)}s;width:${pick([8, 10, 14])}px;height:${pick([8, 10, 14])}px"></i>`).join(''); document.body.append(e); setTimeout(() => e.remove(), 4200); };
+  const fin = Game.fin; Game.fin = function (m, o) { const r = fin.call(this, m, o); if (m.T[m.u] && m.T[m.u].score > m.T[1 - m.u].score) UI.confetti([m.T[m.u].info.c1, m.T[m.u].info.c2]); return r; };
+  const de = Duel.end; Duel.end = function (m) { const r = de.call(this, m), [H, A] = m.T; if (H.score !== A.score) { const I = (H.score > A.score ? H : A).info; UI.confetti([I.c1, I.c2], 70); } return r; };
+}

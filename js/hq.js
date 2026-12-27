@@ -1,0 +1,91 @@
+'use strict';
+/* ---------- team headquarters: walk the building between games. Rooms are in team colours and get nicer as you upgrade ---------- */
+const HQR = [['office', "Coach's office"], ['locker', 'Locker room'], ['gym', 'Weight room'], ['med', 'Medical room'], ['film', 'Film room'], ['war', 'Draft room'], ['lounge', 'Players lounge'], ['trophy', 'Trophy hall'], ['owner', "Owner's suite"]];
+const HQ = {
+  on: 0, pic: {}, FK: { office: 'stad', locker: 'stad', gym: 'train', med: 'rehab', film: 'scout', war: 'scout', lounge: 'train' },
+  t() { const t = L ? TI(L.user) : TEAMS[0]; return { ...t, night: this.nt }; },
+  lv(k) { const f = L && L.fac; if (!f) return 3; return k === 'office' || k === 'lounge' ? Math.round((f.stad + f.train + f.rehab + f.scout) / 4 + .3) : f[this.FK[k]] || 6; },
+  shelf() {
+    const T = L.troph, ban = [], n = x => T.filter(x).length; for (const h of L.hist) { if (h.champ === L.user) ban.push(['CHAMPIONS', '' + h.y]); else if (h.ru === L.user) ban.push(['FINALISTS', '' + h.y]); else if (h.res && h.res !== 'Missed playoffs') ban.push(['PLAYOFFS', '' + h.y]); } for (const x of T) if (/title$/.test(x.n) && !ban.some(b => b[1] === '' + x.y)) ban.push(['DIVISION', '' + x.y]); if (!ban.length) ban.push(['EST.', '' + L.y0]);
+    return { tr: n(x => x.n === BOWL), conf: n(x => /title$/.test(x.n)), ban };
+  },
+  wk() { return L.yr * 100 + L.wk + (L.post ? L.post.r + 50 : 0) + (L.phase === 'reg' || L.phase === 'post' ? 0 : 90); }, free(k) { return (L.hq || (L.hq = {}))[k] !== this.wk(); }, use(k) { this.free(k); L.hq[k] = this.wk(); Save.write(); },
+  who(k) {
+    const t = this.t(), T = me(); if (k === 'me') return { n: L.coach, c: t.c2, look: coachLook(Game.coach() || { n: L.coach }, t) }; if (k === 'own') return { n: 'The owner', p: .96, c: '#e8c45a', look: coachLook({ n: 'own' + t.ab, sk: hash('ow' + t.ab) % 6, hair: 2, hc: 6, beard: hash(t.ab) % 3, out: 2, hat: 0, bd: 1 }, { c1: '#23202e', c2: '#e8c45a' }) }; if (k === 'doc') return { n: 'The doctor', p: 1.2, c: '#8ac6ee', look: coachLook({ n: 'doc' + t.ab, sk: (hash('dc' + t.ab) + 2) % 6, hair: 6, hc: 1, beard: 0, out: 1, hat: 0, bd: 0 }, { c1: '#e9f2f6', c2: '#5ab0d8' }) }; if (k === 'sct') return { n: 'Head scout', p: 1, c: '#ffb060', look: coachLook({ n: 'sc' + t.ab, sk: (hash('sc' + t.ab) + 1) % 6, hair: 1, hc: 3, beard: 2, out: 0, hat: 1, bd: 2 }, t) };
+    const p = T.ro.find(q => 'p' + q.id === k); return { n: p.n, c: t.c2, look: { ...teamLook(t, 1, p), helm: 0 } };
+  },
+  stars(n, f) { return me().ro.filter(p => p.p !== 'K' && (!f || f(p))).sort((a, b) => b.o - a.o).slice(0, n).map(p => 'p' + p.id); },
+  script(k) {
+    const S = this.stars(6), hurt = me().ro.filter(p => p.inj > 0).map(p => 'p' + p.id), c = (id, x, z, f, an, e = '') => id ? `@cast ${id} ${x} ${z} ${f} ${an}${e ? ' ' + e : ''}\n` : '', W = innerWidth < 760, cam = (x, y, z, a, b, d, f) => `@cam free ${W ? a * .8 : x} ${y} ${z} ${a} ${b} ${d} ${W ? f + 4 : f}\n`;
+    return `@set hq_${k}\n` + ({
+      office: () => c('me', 0, -3, 0, 'sitT') + c(S[0], 2.4, 1.3, -153, 'sit') + cam(-4.9, 3.2, 7.4, -.4, 1.75, -1.6, 42),
+      locker: () => c(S[0], 4.6, .42, -10, 'sit') + c(S[1], 6, .42, -30, 'sitT') + c(S[2], -4.8, .42, 20, 'sitS') + c(S[3], 2.6, -2.5, -60, 'fold') + c(S[4], 1, -2.8, 60, 'hips') + c('me', 1.9, 1.7, 110, 'hips') + cam(-1.4, 3.5, 9.2, .5, 1.75, -1.8, 46),
+      gym: () => c(S[0], -2.2, -3, 0, 'press') + c(S[1], 2.2, -3.3, 0, 'curl') + c(S[2], -8.4, -1.4, 90, 'tread') + c(S[3], 5.4, 3.4, -90, 'ladder') + c('me', .4, .6, 200, 'fold') + cam(5.6, 3.5, 9.6, -.6, 1.7, -1.8, 46),
+      med: () => c(hurt[0] || S[4], -1.8, -1.5, 0, 'sit') + c('doc', -.5, -.7, -120, 'talk') + (hurt[1] ? c(hurt[1], -5, -2.2, 0, 'lie') : '') + c(hurt[2] || S[5], 6, 1.4, -60, 'soak') + c('me', 1.3, .4, -120, 'fold') + cam(-3.6, 3.3, 8.6, .4, 1.6, -1.6, 46),
+      film: () => c(S[0], -3, .8, 180, 'sit') + c(S[1], 3, .8, 180, 'sit') + c(S[2], -1, 3, 180, 'sit') + c('me', -5.7, -2.6, 50, 'talk') + cam(5, 4, 9.4, -.4, 2.3, -3.6, 44),
+      war: () => c('sct', -3, 1.2, 180, 'sitT') + c('me', 1.6, 1.9, 200, 'hips') + c('own', 5.4, .6, -120, 'phone') + cam(-5.2, 3.7, 8.2, .3, 2.1, -2.6, 46),
+      lounge: () => c(S[0], -4.7, -1, 28, 'sitT') + c(S[1], -1, -3.2, 0, 'sit') + c(S[2], 6.9, -.8, -90, 'hips') + c(S[3], 4.4, .9, 180, 'fold') + c('me', 1.2, 1.4, -100, 'toast') + cam(3.2, 3.5, 9, -.3, 1.7, -1.8, 46),
+      trophy: () => c('me', 1.9, .9, 190, 'hips') + cam(-3.8, 3.1, 8.2, -.1, 2.3, -3, 44),
+      owner: () => c('own', 0, -4.1, 0, 'sitT') + c('me', -2.6, .6, 154, 'sit') + cam(5, 3.5, 8.8, -.2, 1.9, -2.2, 44)
+    })[k]() + '@music hub\n@hold';
+  },
+  ctx() { return { who: k => this.who(k), team: () => this.t(), done() { }, fx() { }, flag: () => false, val: k => k }; },
+  stop() { const m = G.m; if (m && m.hq) { m.c.done = () => { }; m.end(); G.m = null; } this.on = 0; },
+  /* a still picture of a room, drawn once, for the front office pages */
+  snap(k, w = 480, h = 200) {
+    const id = k + this.t().ab + this.lv(k) + (k === 'trophy' ? L.troph.length : ''); if (this.pic[id]) return this.pic[id]; if (G.m) return ''; let m; const D = World.r.domElement; try { m = new Scene3(this.script(k), this.ctx()); const pr = [World.alt.c.aspect, World.alt.c.fov], sz = new THREE.Vector2(); World.r.getSize(sz); const px = World.r.getPixelRatio(); World.r.setPixelRatio(1); World.r.setSize(w, h, false); for (let i = 0; i < 6; i++) m.update(.2); World.alt.c.aspect = w / h; World.alt.c.fov = 30; World.alt.c.updateProjectionMatrix(); World.r.shadowMap.needsUpdate = true; World.r.render(World.alt.s, World.alt.c); const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(D, 0, 0, w, h); this.pic[id] = cv.toDataURL('image/jpeg', .84); World.alt.c.aspect = pr[0]; World.alt.c.fov = pr[1]; World.alt.c.updateProjectionMatrix(); World.r.setPixelRatio(px); World.r.setSize(sz.x, sz.y, false); } finally { if (m) { m.c.done = () => { }; m.end(); } } return this.pic[id];
+  },
+  open(k = 'office', keep) {
+    const t = this.t(), T = me(); this.nt = this.nt ?? (L.wk % 3 === 2 ? 1 : 0); this.k = k; if (!keep) { this.stop(); G.demo = null; Game.bgKey = ''; Game.look = null; G.m = new Scene3(this.script(k), this.ctx()); G.m.hq = 1; this.on = 1; Snd.play('door'); }
+    const n = HQR.find(r => r[0] === k)[1], I = this.info(k), f = this.FK[k], l = f && L.fac[f], up = f && ['gym', 'med', 'war', 'film'].includes(k) || k === 'locker' && f;
+    Scr.set(`<div class="hq" style="--t1:${t.c1};--t1i:${inkOn(t.c1)};--t2:${t.c2}"><nav class="hqn">${HQR.map(([a, b]) => `<button data-r="${a}" class="${a === k ? 'on' : ''}">${b}${this.dot(a) ? '<em></em>' : ''}</button>`).join('')}</nav><button class="b s hqx" id="hqx">Leave</button><section class="hqc"><header>${him(L.user)}<div><h2>${n}</h2><p>${esc(t.city)} ${esc(t.name)}</p></div></header><div class="hqb">${I.h}${up ? `<div class="hql"><span>${{ stad: 'Stadium', train: 'Training center', rehab: 'Rehab clinic', scout: 'Scouting' }[f]} level ${l}</span><i class="pips">${[...Array(10)].map((_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</i>${l < 10 ? `<button class="b s" id="hqu" ${L.tok < facCost(l) ? 'disabled' : ''}>Upgrade for ${facCost(l)}</button>` : '<b>Fully built</b>'}</div>` : ''}<div class="hqa">${I.a.map((a, i) => `<button class="b ${i ? '' : 'p'}" data-i="${i}" ${a[2] ? 'disabled' : ''}>${a[0]}</button>`).join('')}</div></div></section></div>`);
+    Scr.on('[data-r]', d => { if (d.r !== k) { Snd.play('move'); this.open(d.r); } }); Scr.on('.hqa [data-i]', d => { Snd.play('ok'); I.a[+d.i][1](); }); $('#hqx').onclick = () => { Snd.play('back'); Scr.hub(); }; { const e = document.querySelector('.hqn .on'); if (e && e.scrollIntoView) e.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+    const u = $('#hqu'); if (u) u.onclick = () => { L.tok -= facCost(l); L.fac[f]++; Snd.play('level'); Save.write(); UI.toast(`${n} upgraded to level ${l + 1}`); this.open(k); };
+  },
+  dot(k) { return k === 'locker' || k === 'film' ? this.free(k) && (L.phase === 'reg' || L.phase === 'post') : k === 'med' ? me().ro.some(p => p.inj > 0) : k === 'war' ? L.phase === 'draft' : false; },
+  go(tab, sub) { if (sub) Scr.sub.office = sub; Scr.hub(tab); },
+  info(k) {
+    const T = me(), g = Scr.nextGame(), op = g && (g.h === L.user ? g.a : g.h), O = op !== undefined && op !== null && g && team(op), live = L.phase === 'reg' || L.phase === 'post', re = () => this.open(k, 1), P = s => `<p>${s}</p>`;
+    return ({
+      office: () => ({ h: g ? P(`Next up: <b>${g.h === L.user ? 'home against' : 'away at'} the ${esc(TI(op).city)} ${esc(TI(op).name)}</b>, ${O.w}-${O.l}.`) + P(`You are ${T.w}-${T.l}. The owner wants: ${L.goal.t.replace(/^./, c => c.toLowerCase())}`) : P('No game on the calendar. Time to build next year\'s team.'), a: [[g ? 'Go to game day' : 'Back to work', () => this.go('home')], ['Roster', () => this.go('roster')], ['League', () => this.go('league')]] }),
+      locker: () => { const low = T.ro.slice().sort((a, b) => a.m - b.m)[0], ok = live && this.free('locker'); return { h: P(`Team morale is <b>${morale(T)}%</b>.`) + P(ok ? `<b>${esc(low.n)}</b> looks like they need a word. Their morale is ${Math.round(low.m)}%.` : live ? 'You already made the rounds this week.' : 'The lockers are quiet in the offseason.'), a: [[`Talk to ${esc(shortN(low))}`, () => this.chat(low), !ok], ['Roster', () => this.go('roster')], ['Change looks', () => this.go('roster')]] }; },
+      gym: () => { const c = T.ro.filter(p => p.pt > 0 && p.o < p.pot).length; return { h: P(`Better equipment means more XP: <b>+${(L.fac.train - 1) * 12}%</b> from every game.`) + (c ? P(`${c} player${c > 1 ? 's have' : ' has'} points to spend.`) : ''), a: [['Training ground', () => this.go('train')], ['Upgrade players', () => this.go('roster')]] }; },
+      med: () => { const h = T.ro.filter(p => p.inj > 0); return { h: h.length ? h.slice(0, 4).map(p => P(`<b>${p.p} ${esc(shortN(p))}</b>: ${(p.ib || 'hurt').toLowerCase()}, ${gms(p.inj)}`)).join('') : P('<b>Nobody is hurt.</b> The doctor is doing a crossword.') + P(`Average condition ${Math.round(avg(T.ro.map(p => p.cd)))}%.`), a: [['Injury report', () => { Scr.hub('home'); Scr.injuries(); }, !h.length], ['Recovery day', () => this.go('office', 'week')]] }; },
+      film: () => { if (!g) return { h: P('No opponent to study yet.'), a: [['Back to work', () => this.go('home')]] }; const o = teamOvr(O), s = O.ro.filter(p => !p.inj && p.p !== 'K').sort((a, b) => b.o - a.o).slice(0, 3), r = avg(O.ro.filter(p => p.p === 'RB').map(p => p.o)) > avg(O.ro.filter(p => p.p === 'WR').map(p => p.o)), dl = avg(O.ro.filter(p => p.p === 'DL').map(p => p.o)), db = avg(O.ro.filter(p => p.p === 'DB').map(p => p.o)), ok = live && this.free('film'); return { h: P(`<b>${esc(TI(op).city)} ${esc(TI(op).name)}</b>, ${o.o} overall. ${r ? 'They lean on the run. Bring the safeties down.' : 'They want to throw. Protect the deep middle.'} ${dl > db + 2 ? 'Their rush is the strength, so get the ball out fast.' : 'Their coverage is the strength, so run at them.'}`) + P('Watch out for ' + s.map(p => `${p.p} ${esc(shortN(p))} (${p.o})`).join(', ') + '.'), a: [[ok ? 'Run the film session' : 'Session done', () => { this.use('film'); T.ro.forEach(p => giveXp(p, p.p === 'QB' || p.p === 'LB' || p.p === 'DB' ? 30 : 15)); Save.write(); Snd.play('camera'); UI.toast('Everyone learned something: +15 to 30 XP'); re(); }, !ok], ['Game day', () => this.go('home')]] }; },
+      war: () => ({ h: P(L.phase === 'draft' ? '<b>It is draft day.</b> The phones are ringing.' : `You hold <b>${L.picks.filter(p => p.w === L.user).length} draft picks</b>.`) + P(`Your scouts write ${3 + L.fac.scout * 2} full reports a draft.`), a: [[L.phase === 'draft' ? 'Go to the draft' : 'Draft picks', () => L.phase === 'draft' ? this.go('draft') : this.go('office', 'picks')], ['Free agents', () => this.go('office', 'fa')], ['Card players', () => this.go('office', 'leg')]] }),
+      lounge: () => ({ h: P('Pool table, bad coffee and one arcade machine that everybody fights over.') + P(`Fan support is <b>${Math.round(L.fans)}%</b>.`), a: [['Team activities', () => this.go('office', 'week')], ['League news', () => this.go('home')]] }),
+      trophy: () => { const s = this.shelf(); return { h: P(s.tr ? `<b>${s.tr} Super Bowl ${s.tr > 1 ? 'titles' : 'title'}.</b> Nobody can take those back.` : '<b>The middle stand is empty.</b> It has your name on it.') + P(`All-time record ${L.rec.w + T.w}-${L.rec.l + T.l}.`), a: [['Record book', () => this.go('records')]] }; },
+      owner: () => ({ h: P(`<b>This year's goal:</b> ${L.goal.t}`) + P(`Worth ${L.goal.tok} tokens. Cap room is ${money(capRoom())}, and you have ${L.tok} tokens to spend.`), a: [['Front office', () => this.go('office', 'fac')], ['Free agents', () => this.go('office', 'fa')]] })
+    })[k]();
+  },
+  chat(p) {
+    const s = pick([['"I feel like I am letting everybody down, Coach."', [['"You are here because I trust you."', 12, 0], ['"Then show me on Sunday."', 5, 40], ['"Take the afternoon. Call home."', 8, 0, 12]]], ['"I want the ball more. Is that so bad?"', [['"I like that. Earn it with me."', 7, 35], ['"The ball finds good teammates."', 9, 15], ['"I will call your number."', 14, 0]]], ['"My legs feel a hundred years old."', [['"Skip the weights today."', 7, 0, 18], ['"Champions feel like that."', 6, 30], ['"Ice bath. I will join you."', 11, 0, 8]]], ['"People online say I am finished."', [['"They have never been in this room."', 12, 10], ['"Use it."', 5, 45], ['"I read worse about me at breakfast."', 13, 0]]]]);
+    if (G.m && G.m.hq) { const id = 'p' + p.id; for (const k of Object.keys(G.m.A)) if (k !== 'me') G.m.run('@out ' + k); G.m.run(`@cast ${id} -4.9 .42 20 sitS`); G.m.run('@cast me -3 1.7 -128 talk'); G.m.run(`@cam free -.6 2.6 5 -4.1 1.7 .7 40`); }
+    UI.modal(`<div class="hqt">${Face.img({ ...teamLook(this.t(), 1, p), helm: 0 }, { cls: 'pf' })}<p>${s[0]}</p></div><div class="opts">${s[1].map((o, i) => `<button class="b" data-q="${i}">${o[0]}</button>`).join('')}</div>`, { t: esc(p.n), x: false, w: 520, I: this.t() });
+    Scr.on('#modal [data-q]', d => { const [, m, x, c] = s[1][+d.q]; p.m = clamp(p.m + m, 5, 100); if (x) giveXp(p, x); if (c) p.cd = clamp(p.cd + c, 10, 100); me().ro.forEach(q => { if (q !== p) q.m = clamp(q.m + 1, 5, 100); }); this.use('locker'); UI.closeModal(true); Snd.play('level'); UI.toast([`${shortN(p)} morale +${m}`, x && `XP +${x}`, c && `condition +${c}`, 'team morale +1'].filter(Boolean).join(', ')); this.open('locker', 1); });
+  }
+};
+{
+  const hub = Scr.hub, home = Game.home, th = Scr.t_home, to = Scr.t_office;
+  Scr.hub = function (t) { HQ.stop(); return hub.call(this, t); }; Game.home = function () { HQ.stop(); return home.call(this); };
+  Scr.t_home = function (b) {
+    const r = th.call(this, b), g = b.querySelector('.g'); if (L.phase !== 'reg' && L.phase !== 'post' || !g) return r; const n = HQR.filter(x => HQ.dot(x[0])).length, e = document.createElement('button'); e.className = 'hqd c12'; e.innerHTML = `<i id="hqp"></i><span><b>Walk the building</b><small>${n ? `${n} room${n > 1 ? 's' : ''} need you this week.` : 'Visit the locker room, the film room, the trophy hall and more.'}</small></span><u>Go in</u>`; e.onclick = () => { Snd.play('ok'); HQ.open('office'); }; g.insertBefore(e, g.children[2] || null);
+    setTimeout(() => { const p = $('#hqp'); if (!p) return; const s = HQ.snap('locker', 640, 200); if (s) p.style.backgroundImage = `url(${s})`; }, 60); return r;
+  };
+  Scr.t_office = function (b) {
+    const r = to.call(this, b), s = this.sub.office || 'fac', put = (e, k, w, h) => setTimeout(() => { if (!e.isConnected) return; const u = HQ.snap(k, w, h); if (u) e.style.backgroundImage = `url(${u})`; }, 40);
+    if (s === 'fac') { const K = ['locker', 'gym', 'med', 'war']; b.querySelectorAll('.fc .card').forEach((c, i) => { const e = document.createElement('button'); e.className = 'rmp'; e.title = 'Visit this room'; e.innerHTML = '<span>Visit</span>'; e.onclick = () => { Snd.play('ok'); HQ.open(K[i]); }; c.prepend(e); put(e, K[i], 480, 200); }); }
+    else { const k = { fa: 'owner', leg: 'trophy', week: 'lounge', picks: 'war' }[s], e = document.createElement('div'), t = b.querySelector('.tabs.sub'); if (k && t) { e.className = 'rmp wide'; t.after(e); put(e, k, 1100, 190); } } return r;
+  };
+  const rm = { week: 0, team: 'locker', train: 'gym', trade: 'gm' };
+  /* the story's desk moves to the room that fits the page */
+  Story.rooms = function (tab, n) {
+    const S = this.S, al = S.at < NODES.findIndex(x => x.id === 'c33'), nt = n.ch === 4 || n.ch === 11, sad = n.ch === 11, jo = S.fl.josie && !sad, h = k => { const p = this.hero(k); return p && !p.sus ? p : null; }, C = (k, r) => h(k) ? `@cast ${k} ${r}\n` : '', mu = `@music ${sad && n.id === 'w11' ? 'sad' : 'hub'}`;
+    if (tab === 'team') return `@set locker\n@cast walt -.6 1.6 170 hips\n${C('theo', '-4.8 .3 10 sit')}${C('biscuit', '-3 .3 0 sitT')}${C('freight', '3.4 .3 -10 sit')}${C('flash', '1.6 -2 -40 fold')}${C('mina', '5.2 -1.4 -60 hips')}@cam free -5.4 3.2 7.6 -4.4 1.9 -1 44\n${mu}`;
+    if (tab === 'train') return `@set gym\n@cast rosa -2.6 1.4 120 fold\n${C('freight', '.2 -1.6 0 squat')}${C('theo', '-4.6 -1.4 20 curl')}${C('flash', '3.4 -.6 -30 ladder')}@cam free -5.6 3.2 7.8 -4.6 1.7 -1.2 44\n${mu}`;
+    if (tab === 'trade') return `@set gm\n@cast nell -3 1.2 180 sitT\n@cast walt -5 .2 90 phone\n@cam free -6.4 3.4 7.6 -4.8 1.9 -1.4 44\n${mu}`;
+    if (tab === 'film') return `@set film\n@cast walt -3 .8 180 sitT\n${C('theo', '-1 3 180 sit')}@cam free 1.4 3.2 8.4 -3.6 2.2 -3 44\n${mu}`;
+    return `@set office${nt ? ' night' : ''}\n@cast walt 0 -3 0 ${sad ? 'sitS' : 'sit'}\n${al ? '@cast gus 3.9 -2 -50 stand\n@prop gus mop\n' : ''}${jo ? '@cast josie 2.3 1.1 -160 sit\n@prop josie book\n' : ''}@cam free -5.2 3.1 7.2 -3.7 1.9 -1.4 44\n${mu}`;
+  };
+  const dk = Story.desk; Story.desk = function (tab = 'week') { const n = NODES[this.S.at], r = rm[tab] === undefined ? 0 : tab; if (!(G.m && G.m.desk && G.m.rm === r + n.id)) { this.bg(this.rooms(tab, n)); G.m.desk = 1; G.m.rm = r + n.id; } return dk.call(this, tab); };
+}
