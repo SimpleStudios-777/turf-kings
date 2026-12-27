@@ -175,6 +175,13 @@ const World = {
   arc(p0, v, T, col) { const o = this.po; for (let i = 0; i < 26; i++) { const t = (i + (this.t * 3 % 1)) / 26 * T; o.position.set(p0.x + v.x * t, p0.y + v.y * t - GRAV / 2 * t * t, p0.z + v.z * t); o.scale.setScalar(.7 + i / 26 * .9); o.rotation.set(0, 0, 0); o.updateMatrix(); this.dots.setMatrixAt(i, o.matrix); } this.dots.instanceMatrix.needsUpdate = true; this.dots.material.color.set(col); this.dots.visible = true; },
 
   /* ---- camera ---- */
+  // broadcast camera: stay in front of the back wall and light towers and under the roof; widen the lens if that brings it closer
+  keepIn(P, Lk, fov, hf) {
+    const T = this.top || [22, 20], rf = this.roofed && this.wx === 'dome', D = Math.hypot(P[0] - Lk[0], P[1], P[2] - Lk[2]), cap = rf ? Math.min(22, T[0] - 1.6) : Math.min(22, (T[0] + 6) * .92 - 5), cx = Math.max(0, Math.abs(P[0]) - 51), zm = 19 + Math.sqrt(Math.max(0, (cap + 17) ** 2 - cx * cx)), ov = P[2] - zm;
+    if (ov > 0) { P[2] = zm; P[1] += ov * .62; }
+    if (rf) { const of = (cx ? hyp(cx, P[2] - 19) - 17 : P[2] - 36); if (of > T[0] - 18.5) P[1] = Math.min(P[1], T[1] + 7 + (T[0] + .8 - of) * .22); }
+    const q = Math.max(1, D / Math.hypot(P[0] - Lk[0], P[1], P[2] - Lk[2])), w = v => 2 * Math.atan(Math.tan(v * Math.PI / 360) * q) * 180 / Math.PI; return [w(fov), w(hf)];
+  },
   // f = {x,z,dir,mode, ...}; camera modes keep the action framed and define camYaw for camera-relative input
   camera(dt, f) {
     this.fx = f.x; if (f.x !== undefined && f.mode !== 'menu') this.lf = f; const c = this.cam, asp = this.c.aspect, m = f.mode; let P, Lk, fov = 38, k = 4.2, hf = 64;
@@ -182,7 +189,7 @@ const World = {
     else if (m === 'fly' && this.roofed && f.a < 3.6 && !this.V) { const u = f.a / 3.6, a = 1.05 + u * .62, r = lerp(150, 126, u); P = [Math.cos(a) * r * 1.05, lerp(30, 20, u), Math.sin(a) * r]; Lk = [0, 14, 0]; fov = 46; hf = 66; c.snap = f.a < .1; c.out = 1; k = 9; }
     else if (m === 'fly') { if (c.out) { c.out = 0; c.snap = true; } const q = clamp(f.a / 7, 0, 1), e = q * q * (3 - 2 * q), dm = this.roofed, a = -2.2 + e * 2.9, r = lerp(dm ? 56 : 168, dm ? 46 : 52, e); P = [Math.cos(a) * r, dm ? lerp(24, 9, e) : lerp(62, 9, e * e), Math.sin(a) * r * lerp(.92, .66, e)]; Lk = [Math.cos(a) * -10 * e, lerp(4, 5, e), 0]; fov = 48; hf = 62; k = 9; }
     else if (m === 'tour') { const a = -1.15 + Math.sin(this.t * .09) * 1.5, r = 50; P = [Math.sin(a) * r * .9, 15 + Math.sin(this.t * .13) * 4, Math.cos(a) * 27]; Lk = [-Math.sin(a) * 60, 17, -Math.cos(a) * 60]; fov = 54; hf = 74; k = 3; }
-    else if (m === 'broadcast') { const z = f.z * .62, lead = f.dir * 5; P = [f.x + lead * .8, 25 + (f.zoom || 0) * 6, z + 51 + (f.zoom || 0) * 7]; Lk = [f.x + lead, 0, z + 1.5]; fov = 31; hf = 52; const ax = Math.abs(P[0]), of = ax > 51 ? hyp(ax - 51, P[2] - 19) - 17 : P[2] - 36, ov = of - 22; if (ov > 0) { P[2] -= ov; P[1] += ov * .62; } }
+    else if (m === 'broadcast') { const z = f.z * .62, lead = f.dir * 5; P = [f.x + lead * .8, 25 + (f.zoom || 0) * 6, z + 51 + (f.zoom || 0) * 7]; Lk = [f.x + lead, 0, z + 1.5]; fov = 31; hf = 52; [fov, hf] = this.keepIn(P, Lk, fov, hf); }
     else if (m === 'behind') { P = [f.x - f.dir * 17, 10.5, f.z * .72]; Lk = [f.x + f.dir * 13, 0, f.z * .8]; fov = 50; hf = 74; }
     else if (m === 'sky') { P = [f.x + f.dir * 6, 46, f.z * .5 + 14]; Lk = [f.x + f.dir * 6, 0, f.z * .5]; }
     else if (m === 'kick') { P = [f.x - f.dir * 13, 4.6, 1.2]; Lk = [f.x + f.dir * 20, 5.4, 0]; fov = 46; hf = 60; }
